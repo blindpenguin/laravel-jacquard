@@ -1,0 +1,129 @@
+#!/usr/bin/env php
+<?php
+
+$app = require __DIR__.'/bootstrap.php';
+$command = $argv[1] ?? 'list';
+$argument = implode(' ', array_slice($argv, 2));
+$loom = new Jacquard\Loom;
+
+try {
+    switch ($command) {
+        case 'serve':
+            $port = (int) ($argument ?: 8000);
+            echo "Loom running on http://127.0.0.1:$port\n";
+            passthru(escapeshellarg(PHP_BINARY)." -S 127.0.0.1:$port ".escapeshellarg(__DIR__.'/public/index.php'), $code);
+            exit($code);
+        case 'punch':
+            echo implode("\n", (new Jacquard\Punch)->text($argument)), "\n";
+            break;
+        case 'weave':
+            echo $loom->terminal($app->chain($argument ?: 'welcome'));
+            break;
+        case 'drop':
+            // Shuffles a copy. Your file is safe.
+            $chain = $app->chain($argument ?: 'welcome');
+            shuffle($chain->cards);
+            echo $loom->terminal($chain), "You dropped the cards.\n";
+            break;
+        case 'db:punch':
+            // db:punch <verb> <table> [knot=n] [field=value...]
+            [$verb, $table] = [$argv[2] ?? '', $argv[3] ?? ''];
+            $values = [];
+            foreach (array_slice($argv, 4) as $pair) {
+                [$field, $value] = array_pad(explode('=', $pair, 2), 2, '');
+                $values[$field] = $value;
+            }
+            $knot = (int) ($values['knot'] ?? 0);
+            unset($values['knot']);
+            echo implode("\n", $app->eloquilt->query(strtoupper($verb), $table, $values, $knot)), "\n";
+            break;
+        case 'db:feed':
+            $file = $argument ?: 'php://stdin';
+            $source = @file_get_contents($file);
+            if ($source === false) {
+                throw new Jacquard\LoomError("cannot read $file");
+            }
+            foreach ($app->eloquilt->feed(Jacquard\Chain::parse($source, $file)->cards) as $knot => $record) {
+                echo "# knot $knot: ", json_encode($record['values'], JSON_UNESCAPED_UNICODE), "\n",
+                    implode("\n", $record['cards']), "\n";
+            }
+            break;
+        case 'make:stool':
+        case 'make:beam':
+        case 'make:bobbin':
+        case 'make:creel':
+            $type = substr($command, 5);
+            $pegs = $type === 'creel' ? (int) ($argument ?: 8) : 0;
+            if ($type === 'creel' && ($pegs < 1 || $pegs > 255)) {
+                throw new Jacquard\LoomError('a creel has 1 to 255 pegs');
+            }
+            $plan = Jacquard\Woodshed::PLANS[$type];
+            $fill = fn ($line) => str_replace('{pegs}', (string) $pegs, $line);
+            echo "Build a {$plan['name']}.\n\nYou need:\n";
+            foreach ($plan['need'] as $line) {
+                echo '  - ', $fill($line), "\n";
+            }
+            echo "\nSteps:\n";
+            foreach ($plan['steps'] as $n => $line) {
+                echo '  ', $n + 1, '. ', $fill($line), "\n";
+            }
+            echo "\nHave you built it? [y/N] ";
+            if (strtolower(trim((string) fgets(STDIN))) !== 'y') {
+                echo "Nothing recorded. Come back with sawdust on you.\n";
+                break;
+            }
+            $app->eloquilt->woodshed->add($type, $pegs);
+            echo "Added to the woodshed.\n";
+            break;
+        case 'apprentice:work':
+            echo $app->apprentice->work((int) date('G')), "\n";
+            break;
+        case 'apprentice:status':
+            echo 'rank     ', $app->apprentice->rank(), "\nchores   ", $app->apprentice->done(), " done, ", $app->apprentice->waiting(), " waiting\n",
+                $app->apprentice->atLunch((int) date('G')) ? "At lunch.\n" : "At work, allegedly.\n";
+            break;
+        case 'apprentice:ask':
+            // apprentice:ask <chore> [knot=n] [field=value...]
+            $values = [];
+            foreach (array_slice($argv, 3) as $pair) {
+                [$field, $value] = array_pad(explode('=', $pair, 2), 2, '');
+                $values[$field] = $value;
+            }
+            $knot = (int) ($values['knot'] ?? 0);
+            unset($values['knot']);
+            $app->apprentice->ask(strtoupper($argv[2] ?? ''), $values, $knot);
+            echo "Added to the chore chain.\n";
+            break;
+        case 'woodshed':
+            $shed = $app->eloquilt->woodshed;
+            echo 'cloth beams  ', $shed->count('beam'), "\nbobbins      ", $shed->count('bobbin'),
+                "\ncreels       ", $shed->count('creel'), ' (', $shed->pegs(), " pegs)\nstools       ", $shed->count('stool'), "\n";
+            break;
+        case 'benchmark':
+            $benchmark = new Jacquard\Benchmark(__DIR__);
+            echo $benchmark->announcement($benchmark->run());
+            break;
+        case 'route:list':
+            foreach ($app->chains() as $name) {
+                echo 'GET  /', $name === 'welcome' ? '' : $name, "\n";
+            }
+            echo "POST /guestbook\n";
+            break;
+        case 'test':
+            require __DIR__.'/tests/run.php';
+            break;
+        default:
+            echo "Laravel Jacquard\n\n  serve [port]   Start the development server\n  punch <text>   Punch cards for a text\n",
+                "  weave [chain]  Weave a chain in the terminal\n  drop [chain]   Drop the cards on the floor\n",
+                "  db:punch <verb> <table> [field=value]  Punch a query\n  db:feed [file]  Feed a query to the loom\n",
+                "  make:beam      Build a cloth beam (needed for any table)\n  make:bobbin    Build a bobbin (one per record)\n",
+                "  make:creel [n] Build a creel with n pegs (needed to PICK)\n  woodshed       List your woodwork\n",
+                "  make:stool     Build a stool (needed by the apprentice)\n  apprentice:work    Let the apprentice do one thing\n",
+                "  apprentice:status  Rank, chores and lunch\n  apprentice:ask     Leave a chore\n",
+                "  benchmark          Announce a revolution\n",
+                "  route:list     List the routes\n  test           Run the tests\n";
+    }
+} catch (Jacquard\LoomError $e) {
+    fwrite(STDERR, $e->getMessage()."\n");
+    exit(1);
+}
