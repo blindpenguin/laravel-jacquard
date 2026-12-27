@@ -4,11 +4,11 @@
 Weave confidently. Unpick never.</p>
 
 <p align="center">
-<img alt="Since 1804" src="https://img.shields.io/badge/since-1804-6e1f2c">
-<img alt="Threads: 96" src="https://img.shields.io/badge/threads-96-blue">
-<img alt="Conditionals: none" src="https://img.shields.io/badge/conditionals-none-red">
-<img alt="Turing complete: no" src="https://img.shields.io/badge/Turing%20complete-no-lightgrey">
-<img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
+<img alt="Since 1804" src="art/since.svg">
+<img alt="Threads: 96" src="art/threads.svg">
+<img alt="Conditionals: none" src="art/conditionals.svg">
+<img alt="Turing complete: no" src="art/turing.svg">
+<img alt="License: MIT" src="art/license.svg">
 </p>
 
 Joseph Marie Jacquard's loom reads a chain of punched cards to weave patterns. Charles Babbage borrowed the cards for his Analytical Engine, and software has been downhill from there. We have brought the web back to the source.
